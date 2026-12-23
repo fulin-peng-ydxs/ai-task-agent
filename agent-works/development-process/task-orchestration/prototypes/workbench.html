@@ -38,6 +38,17 @@ dialog{position:fixed;width:min(580px,95vw);max-height:91dvh;border:0;padding:0;
 .choice{width:100%;text-align:left;justify-content:space-between;padding:12px 10px;font-size:13px;white-space:normal;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}.choice:hover{background:var(--bg)}
 .nodes{display:grid;grid-template-columns:repeat(6,minmax(88px,1fr));overflow:auto;padding:22px 0}.nodes button{display:flex;flex-direction:column;position:relative;color:#8995a8;gap:8px;font-size:13px}.nodes button:before{content:"";width:100%;height:2px;position:absolute;top:15px;background:#e5eaf3;left:-50%}.nodes button:first-child:before{display:none}.nodes span{display:grid;place-items:center;border:2px solid #dce3ef;width:32px;height:32px;border-radius:50%;background:white;z-index:1;font-weight:600}.nodes .past span{background:#e8f0ff;color:var(--blue);border-color:#e8f0ff}.nodes .now span{color:white;background:var(--blue);border-color:var(--blue);box-shadow:0 0 0 4px #ebf1ff}.nodes .past:before,.nodes .now:before{background:#abc6ff}.nodes .selected,.nodes button:hover{color:var(--blue);font-weight:600}.nodes .selected:after{content:"";background:var(--blue);height:2px;width:54px;border-radius:5px}
 .step{padding:16px 0;border-bottom:1px solid var(--line)}.step:last-child{border:0}.step summary{display:flex;align-items:center;gap:10px;list-style:none}.step summary::-webkit-details-marker{display:none}.step[open] summary>svg:last-child{transform:rotate(180deg)}.step[open]{background:white}.step details,.step .note{margin-top:12px}.step+.step{margin-top:0}.event{padding:11px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.event:last-child{border:0}.event small{display:block;margin-top:4px}.upload{border:1px dashed #c6d2e6;padding:16px;text-align:center;border-radius:9px;color:#4770c8;cursor:pointer;background:#fafcff}.chip{font-size:12px;padding:5px 9px;border-radius:5px;color:#496188;background:#f1f5fb;white-space:normal;overflow-wrap:anywhere}
+
+.fieldError{display:block;color:#c52c40;font-size:12px;font-weight:500;margin-top:5px;line-height:1.55}
+dialog [aria-invalid=true]{border-color:#df5362!important;box-shadow:0 0 0 3px #df536213!important}
+#bindings[aria-invalid=true]{padding:8px;border:1px solid;border-radius:8px}
+#discard{width:min(420px,94vw);padding:24px;gap:16px}
+#discard .actions{padding:16px 0 0}
+.toolbox{border:1px solid var(--line);padding:14px;border-radius:10px}
+.toolbox select{flex:1;min-width:0}
+#dlg .toolbox .cut{max-width:100%}
+.roleTag{color:#53657f;font-size:12px}
+@media(max-width:600px){.roleTag{font-size:11px}.crumb{max-width:24vw}.toolbox{padding:10px}.toolbox .row{gap:6px}.actions{flex-wrap:wrap}}
 .preview .review,.preview .guideWrap{display:none!important}#shade{display:none}
 @keyframes appear{from{opacity:0;transform:translateY(5px)}}
 @media(min-width:1520px){main{padding:32px 40px}.metric{padding:22px 25px}.tasktable td{height:75px}.sideitem{padding:13px 23px}.board{grid-template-columns:2.3fr 1fr}}
@@ -108,10 +119,15 @@ SOFTWARE.
 <use href="#block" transform="translate(45 87) scale(.76)"/><use href="#block" transform="translate(176 99) scale(.78)"/><use href="#block" transform="translate(170 43) scale(.56)"/>
 <g fill="#79a1f8" stroke="white" stroke-width="1.5"><circle cx="70" cy="106" r="3.4"/><circle cx="40" cy="64" r="3.4"/><circle cx="150" cy="148" r="3.4"/><circle cx="165" cy="113" r="3.4"/></g></svg>
 <div class="system"><i class="dot live"></i>系统运行正常</div>
-<div class="line guideWrap"><button class="guide" data-a="guide"><span id="guideIcon"></span>原型说明<span class="grow"></span><small>⇧ P</small></button></div></div>
+<div class="line guideWrap"><button class="guide" data-a="guide"><span id="guideIcon"></span>原型评审<span class="grow"></span><small></small></button></div></div>
 </aside>
 <div id="shell"><header id="top"></header><main id="main"></main></div>
-<dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<dialog id="dlg"></dialog>
+<dialog id="discard" aria-labelledby="discardTitle" aria-describedby="discardHelp">
+ <h2 id="discardTitle">有未保存的修改</h2>
+ <p id="discardHelp" class="plain">放弃修改后，本次输入将丢失。可以继续编辑后再保存</p>
+ <div class="actions"><button id="drop" class="danger" type="button">放弃修改</button><button id="keep" class="primary" type="button" autofocus>继续编辑</button></div>
+</dialog><div id="toast" role="status"></div>
 <script>
 'use strict';
 (function(){
@@ -160,8 +176,9 @@ function assemble(b,t,n,k){
 }
 function record(t,result='通过',output='',n=t.n,k=t.k){
  const id=steps(t)[n][k], b=pack(t)[id],prev=t.log.findLast(e=>e.n===n&&e.k===k&&e.v===t.v)
- const serial=++db.seq,session=prev&&t.snap?.policy!=='新建会话'?prev.thread:'TH-'+(9000+serial)
- t.log.push({n,k,v:t.v,name:nameOf(t,n,k),result,output:output||outputs[id]||'已确认',prompt:b?assemble(b,t,n,k):'',model:b?b.model+' · '+b.level+' · V'+b.v:'人工',code:b?.code,thread:b?session:'',turn:b?'TURN-'+serial:'',exec:'EX-'+serial,time:t.seedTime||now(),duration:b?(serial%5+1)+' 分钟':'—',agent:assignee(t)})
+ const resume=b&&t.pending,serial=++db.seq,session=prev&&t.snap?.policy!=='新建会话'?prev.thread:'TH-'+(9000+serial)
+ t.log.push({n,k,v:t.v,name:nameOf(t,n,k),result,output:output||outputs[id]||'已确认',prompt:b?assemble(b,t,n,k):'',model:b?b.model+' · '+b.level+' · V'+b.v:'人工',code:b?.code,thread:resume?.thread||(b?session:''),turn:resume?.turn||(b?'TURN-'+serial:''),exec:resume?.exec||'EX-'+serial,time:t.seedTime||now(),duration:b?(serial%5+1)+' 分钟':'—',agent:assignee(t)})
+ if(resume)t.pending=null
 }
 function seed(){
  db={tasks:[],seq:1000,agents:['MacBook-Pro','Studio-01','Linux-Dev','Mac-mini'].map((name,i)=>({name,type:'CODEX',max:[3,3,2,2][i],online:i!==3,key:'已启用',suffix:'72a'+i,model:'GPT-5.4',version:'1.4.0'})),
@@ -185,14 +202,14 @@ function seed(){
  data.forEach(([title,p,n,k,s,u,d,body],i)=>{
  const t={title,p,n,k,s,u,id:128-i,due:date(d,i===0?17:18),body:body||title+'，覆盖主要操作和异常情况，完成后提供测试结果。',round:0,v:1,files:i===0?['权限矩阵.xlsx']:[],versions:[],log:[]}
  t.seedTime=date(Math.min(d,0),9).slice(5,10)+' '+pad(10-Math.min(8,Math.floor(i/3)))+':'+pad(55-(i*7)%55);if(s!==4){snapshot(t);for(let a=0;a<=n;a++)for(let j=0;j<(a<n||s===2?flow[a].length:k);j++)record(t,'通过','',a,j)}
- if(s===3){t.error='模型请求超时，未取得执行结果';record(t,'执行异常',t.error)}
+ if(s===3)fail(t,'model')
  if(!n&&s===1)t.feedback='请补充 Excel 模板和重复部门的处理方式。'
  delete t.seedTime;db.tasks.push(t)
  })
 }
 function save(){try{localStorage.setItem(storageKey,JSON.stringify(db))}catch{toast('浏览器未允许本地保存，数据仅在本页保留')}}
 try{db=JSON.parse(localStorage.getItem(storageKey))}catch{}
-if(!db)seed()
+
 function toast(s){clearTimeout(toastTimer);by('toast').textContent=s;toastTimer=setTimeout(()=>by('toast').textContent='',3100)}
 function status(t){return badge(t.s===1?(t.n===0?'待补充':t.n===5?'待审批':'待审查'):states[t.s],t.s<4?t.s:6)}
 const pid=t=>'T-'+t.id
@@ -248,28 +265,94 @@ function results(){
 function top(){
  by('nav').innerHTML=menus.map((s,i)=>(i===0?'<small>工作空间</small>':i===3?'<small>智能调度</small>':'')+B('nav:'+i,I(menuIcons[i],19)+s,'nav '+(i===(page===6?1:page)?'on':''))).join('')
  by('guideIcon').innerHTML=I('BookOpen',17)
- by('top').innerHTML=IB('menu','PanelLeft','切换导航')+`<span class="divider"></span><div class="crumb row"><span>研发空间</span>${I('ChevronRight',14)}<b>${menus[page]||'任务详情'}</b></div><div class="grow"></div>`+B('search',I('Search',16)+'搜索任务…<kbd>⌘ K</kbd>','search')+IB('alerts','Bell','待办通知',db.tasks.some(t=>[1,3].includes(t.s))?'bell':'')+`<span class="divider"></span><span class="avatar" title="林然 · 管理员"><svg viewBox="0 0 40 40"><rect width="40" height="40" fill="#c7dcff"/><path d="M3 42Q5 30 16 29H24Q36 31 37 42" fill="#294683"/><path d="M16 22V31Q20 36 24 31V22" fill="#ecaf87"/><rect x="10" y="8" width="20" height="21" rx="9" fill="#ffcea3"/><path d="M10 21Q6 11 12 8Q18 1 28 6L32 4 30 9Q35 12 30 21L27 13Q18 16 13 13Z" fill="#1f2941"/><g stroke="#243047" fill="none"><rect x="12" y="17" width="7" height="5" rx="2"/><rect x="21" y="17" width="7" height="5" rx="2"/><path d="M19 19h2M18 25q2 2 4 0"/></g></svg></span>`
+ by('top').innerHTML=IB('menu','PanelLeft','切换导航')+`<span class="divider"></span><div class="crumb row"><span>研发空间</span>${I('ChevronRight',14)}<b>${menus[page]||'任务详情'}</b></div><div class="grow"></div>`+B('search',I('Search',16)+'搜索任务…<kbd>⌘ K</kbd>','search')+IB('alerts','Bell','待办通知',db.tasks.some(t=>[1,3].includes(t.s))?'bell':'')+`<span class="divider"></span><span class="roleTag">${rolesForReview[role][0]}</span><span class="avatar" title="林然 · ${rolesForReview[role][0]}"><svg viewBox="0 0 40 40"><rect width="40" height="40" fill="#c7dcff"/><path d="M3 42Q5 30 16 29H24Q36 31 37 42" fill="#294683"/><path d="M16 22V31Q20 36 24 31V22" fill="#ecaf87"/><rect x="10" y="8" width="20" height="21" rx="9" fill="#ffcea3"/><path d="M10 21Q6 11 12 8Q18 1 28 6L32 4 30 9Q35 12 30 21L27 13Q18 16 13 13Z" fill="#1f2941"/><g stroke="#243047" fill="none"><rect x="12" y="17" width="7" height="5" rx="2"/><rect x="21" y="17" width="7" height="5" rx="2"/><path d="M19 19h2M18 25q2 2 4 0"/></g></svg></span>`
  document.title='FlowPilot · '+(menus[page]||'任务详情')
 }
 function render(){
  top();by('main').innerHTML=[home,tasksPage,projectPage,botPage,agentPage,logPage,taskPage][page]()
+ applyRole()
 }
 function nav(p){if(matchMedia('(max-width:940px)').matches)document.body.classList.remove('compact');page=p;render();window.scrollTo(0,0)}
 function openTask(id){
  if(page!==6){prev=page;scrollY0=window.scrollY}
  current=id;stage=getTask(id).n;info='执行步骤';nav(6)
 }
+// Compare saved values, including state maintained outside native form controls.
+const discard=by('discard')
+let dirty=()=>false
+function trackForm(extra=()=>null){
+ const form=dlg.querySelector('form')
+ const signature=()=>JSON.stringify([Array.from(new FormData(form)).filter(([key])=>key!=='add'),extra()])
+ const initial=signature()
+ dirty=()=>dlg.open&&initial!==signature()
+}
+function leave(){
+ if(!dirty()){dlg.close();return}
+ if(!discard.open)discard.showModal()
+}
+dlg.addEventListener('cancel',e=>{e.preventDefault();leave()})
+by('keep').onclick=()=>discard.close()
+by('drop').onclick=()=>{discard.close();dlg.close()}
+window.addEventListener('beforeunload',e=>{if(dirty()){e.preventDefault();e.returnValue=true}})
+function clearError(el){
+ if(!el?.hasAttribute('aria-invalid'))return
+ by(el.getAttribute('aria-describedby'))?.remove()
+ el.removeAttribute('aria-invalid')
+ el.removeAttribute('aria-describedby')
+}
+function error(key,message,focus=true){
+ const el=dlg.querySelector('[name="'+key+'"]')||by(key)
+ if(!el){dlg.querySelector('.err').textContent=message;return}
+ clearError(el)
+ const msg=document.createElement('small')
+ msg.id='error-'+key
+ msg.className='fieldError'
+ msg.setAttribute('role','alert')
+ msg.textContent=message
+ el.setAttribute('aria-invalid','true')
+ el.setAttribute('aria-describedby',msg.id)
+ el.after(msg)
+ if(focus){el.focus({preventScroll:true});el.scrollIntoView({block:'center'})}
+}
+function checkFields(form,action){
+ for(const el of form.querySelectorAll('[aria-invalid]'))clearError(el)
+ for(const el of form.elements){
+  if(!el.name||!el.willValidate)continue
+  const label=el.closest('label')?.querySelector('span')?.textContent.replace(' *','')||'此项'
+  let msg=''
+  if((el.required||el.name==='body'&&action==='publish')&&!el.value.trim())msg=(el.tagName==='SELECT'?'请选择':'请填写')+label.split('（')[0]
+  else if(el.validity.patternMismatch)msg='编码只能包含英文字母、数字和下划线'
+  else if(!el.validity.valid)msg=el.type==='number'?`请输入 ${el.min} 至 ${el.max} 之间的整数`:'请填写有效的'+label
+  if(msg)error(el.name,msg,false)
+ }
+ const first=form.querySelector('[aria-invalid]')
+ if(first){first.focus({preventScroll:true});first.scrollIntoView({block:'center'})}
+ return !first
+}
 function modal(title,body,footer='',submit=null,big=false){
+ dirty=()=>false
  dlg.className=big?'big':''
- dlg.innerHTML=`<form><div class="bar"><h2>${title}</h2>${IB('close','X','关闭')}</div><div class="body stack">${body}</div><div class="actions"><span class="err" role="alert"></span>${footer||B('close','关闭')}</div></form>`
+ dlg.removeAttribute('data-demo')
+ dlg.setAttribute('aria-labelledby','modalTitle')
+ dlg.innerHTML=`<form novalidate><div class="bar"><h2 id="modalTitle">${title}</h2>${IB('close','X','关闭')}</div><div class="body stack">${body}</div><div class="actions"><span class="err" role="alert"></span>${footer||B('close','关闭')}</div></form>`
  const f=dlg.querySelector('form')
- f.onsubmit=e=>{e.preventDefault();submit?.(Object.fromEntries(new FormData(f)),e.submitter?.value)}
+ f.oninput=e=>clearError(e.target)
+ f.onsubmit=e=>{
+  e.preventDefault()
+  if(!submit||discard.open||!dlg.open)return
+  const action=e.submitter?.value
+  if(checkFields(f,action))submit(Object.fromEntries(new FormData(f)),action)
+ }
+ if(submit)trackForm()
  if(!dlg.open)dlg.showModal()
+ else f.querySelector('[autofocus],input,select,textarea,button')?.focus()
  dlg.querySelector('.body').scrollTop=0
 }
+
+
 const submit=(label,val='',c='primary')=>`<button type="submit" value="${val}" class="${c}">${label}</button>`
 const saveBtn=(s='保存')=>B('close','取消')+submit(s)
-const error=s=>dlg.querySelector('.err').textContent=s
+
 function changed(s){dlg.close();save();render();toast(s)}
 function confirmBox(title,s,b,fn){modal(title,`<div class="note">${esc(s)}</div>`,saveBtn(b),fn)}
 function search(alerts=false){
@@ -287,17 +370,17 @@ function edit(id){
  ${field('所属项目 *',select('p',projects(),t.p,old&&t.n>0?'disabled':''))}
  ${field('紧急程度',select('u',pri.map((s,i)=>[i,s]),t.u))}
  ${field('计划完成时间 *',input('due',t.due,'','type="datetime-local" required'),'wide')}
- ${field('需求内容 *',area('body',t.body,'说明使用场景、目标和验收标准，支持 Markdown 文本','rows="5"'),'wide')}
+ ${field('需求内容（发布时必填）',area('body',t.body,'说明使用场景、目标和验收标准，支持 Markdown 文本','rows="5"'),'wide')}
  <div class="wide"><label class="upload">${I('Paperclip',16)}　添加附件 · 可多选<input type="file" multiple hidden id="files"></label><div id="attachments" class="row wrap gap mt"></div></div>
  </div>${old&&t.n>0?'<div class="note warn">重新发布将保留历史版本并从需求审查重新开始</div>':''}`,
  B('close','取消')+(!old||!t.n?submit('保存草稿','draft','btn'):'')+submit(old&&t.n?'重新发布':'发布需求','publish'),(f,action)=>{
- if(!f.title.trim())return error('请填写需求标题')
+
  const draft=action==='draft',p=Number(f.p??t.p)
- if(!draft&&!f.body.trim())return error('请填写需求内容')
- if(!draft&&db.projects[p].flow.flat().some(b=>b>=0&&!db.bots[b].enabled))return error('此项目绑定了已停用的智能体，请先调整流程')
+
+ if(!draft&&db.projects[p].flow.flat().some(b=>b>=0&&!db.bots[b].enabled))return error('p','此项目绑定了已停用的智能体，请先调整流程')
  const obj=old||{id:Math.max(0,...db.tasks.map(x=>x.id))+1,v:0,log:[],versions:[]}
  if(old)obj.versions.unshift({v:t.v,body:t.body,title:t.title,files:t.files,p:t.p,due:t.due,u:t.u})
- Object.assign(obj,{title:f.title.trim(),body:f.body.trim(),p,u:+f.u,due:f.due,files,n:draft?0:1,s:draft?4:0,k:0,round:0,feedback:'',v:obj.v+1,snap:null,error:'',auto:false})
+ Object.assign(obj,{title:f.title.trim(),body:f.body.trim(),p,u:+f.u,due:f.due,files,n:draft?0:1,s:draft?4:0,k:0,round:0,feedback:'',v:obj.v+1,snap:null,error:'',auto:false,pending:null,fault:null})
  if(!draft){snapshot(obj);record(obj,'通过',obj.body,0,0);obj.s=5;start(obj)}
  touch(obj);dlg.close();save();openTask(obj.id);toast(draft?'草稿已保存':'已发布 V'+obj.v+'，进入需求审查')
  },true)
@@ -305,6 +388,7 @@ function edit(id){
  by('files').onchange=e=>{files=[...new Set([...files,...Array.from(e.target.files,f=>f.name)])];e.target.value='';draw()}
  by('attachments').onclick=e=>{let b=e.target.closest('[data-file]');if(b){files.splice(+b.dataset.file,1);draw()}}
  draw()
+ trackForm(()=>files)
 }
 function touch(t){db.tasks=[t,...db.tasks.filter(x=>x.id!==t.id)]}
 function blocker(t){
@@ -316,7 +400,7 @@ function start(t){
  if(blocker(t)){t.s=5;return}
  if(steps(t)[t.n][t.k]===-1){t.s=1;return}
  const i=assignee(t),a=db.agents[i]
- if(!a.online||a.key!=='已启用'){t.s=3;t.error='执行端离线或密钥已停用，请先在 Agent 管理中恢复连接。';return}
+ if(!a.online||a.key!=='已启用'){fail(t,'offline');return}
  if(running(i)-(t.s===0&&db.tasks.includes(t)?1:0)>=a.max){t.s=5;return}
  t.s=0;t.auto=true;t.tick=Date.now()+1550
 }
@@ -340,14 +424,15 @@ setInterval(()=>{
  }}
  if(dirty){save();if(page===6){const opened=Array.from(document.querySelectorAll('details[open]'),e=>e.id).filter(Boolean);render();opened.forEach(id=>{if(by(id))by(id).open=true})}else if(page===1){by('taskList').innerHTML=results();top()}else if(page!==6)render()}
 },350)
-function review(t,reject=false){
+function review(t,reject=false,demo=false){
  const candidates=[['0-0','需求登记 · 人工调整']]
  for(let n=1;n<=t.n;n++)steps(t)[n].forEach((b,k)=>{if(b!==-1&&(n<t.n||k<t.k)&&t.log.some(e=>e.v===t.v&&e.n===n&&e.k===k))candidates.push([n+'-'+k,nodes[n]+' · '+nameOf(t,n,k)])})
  const target=({1:'0-0',2:'2-1',3:'2-1',4:'3-0',5:'4-0'})[t.n]
  const round=t.round+1,limit=t.snap.limit
- modal(reject?'退回整改':'确认通过',`<h3>${esc(t.title)}</h3>${reject?field('退回目标',select('target',round>limit?[candidates[0]]:candidates,candidates.some(c=>c[0]===target)?target:candidates.at(-1)[0]))+`<div class="note warn">${round>limit?'已超过整改上限，转人工处理':`第 ${round} 次整改，最多 ${limit} 次。${t.snap.policy==='新建会话'?'项目要求新建会话':'退回智能体时会将意见发送到原会话'}`}</div>`:''}${field(reject?'整改意见 *':'审查意见',area('comment','',reject?'说明需要调整的内容和预期结果':'可选',reject?'required':''))}`,saveBtn(reject?'确认退回':t.n===5?'同意发布':'通过并继续'),f=>{
+ modal(demo?'模拟退回 · 非产品内容':reject?'退回整改':'确认通过',`<h3>${esc(t.title)}</h3>${reject?field('退回目标',select('target',round>limit?[candidates[0]]:candidates,candidates.some(c=>c[0]===target)?target:candidates.at(-1)[0]))+`<div class="note warn">${round>limit?'已超过整改上限，转人工处理':`第 ${round} 次整改，最多 ${limit} 次。${t.snap.policy==='新建会话'?'项目要求新建会话':'退回智能体时会将意见发送到原会话'}`}</div>`:''}${field(reject?'整改意见 *':'审查意见',area('comment','',reject?'说明需要调整的内容和预期结果':'可选',reject?'required':''))}`,saveBtn(reject?'确认退回':t.n===5?'同意发布':'通过并继续'),f=>{
+ if(t.s!==(demo?0:1)||!allowed(demo?'simulateReject':reject?'reject':'pass',t))return changed('当前任务状态或权限已变化')
  if(reject){
- if(!f.comment.trim())return error('请填写整改意见')
+
  record(t,'退回',f.comment);t.round=round;t.feedback=f.comment
  ;[t.n,t.k]=f.target.split('-').map(Number);start(t)
  }else advance(t,f.comment||'人工审查通过')
@@ -358,10 +443,10 @@ function review(t,reject=false){
 
 function taskPage(){
  const t=getTask(current),p=t.snap||db.projects[t.p],a=db.agents[assignee(t)],s=t.s,n=t.n
- let actions=s===2?'':B('edit:'+t.id,n?'调整需求':'编辑并发布',n?'btn':'primary','Pencil')
+ let actions=s===2||t.fault==='release'?'':B('edit:'+t.id,n?'调整需求':'编辑并发布',n?'btn':'primary','Pencil')
  if(s===1&&n)actions+=B('reject','退回整改','danger','Undo2')+B('pass',n===5?'审核发布':'审查通过','primary','Check')
- if(s===3)actions+=B('retry','恢复执行','primary','RefreshCw')
- if(s===0)actions+=B('play',t.auto?'暂停演示':'运行演示','primary review',t.auto?'Pause':'Play')+B('reject','模拟退回','btn review')
+ if(s===3)actions+=B('retry',faults[t.fault]?.act||'恢复执行','primary','RefreshCw')
+ if(role!==0&&actions)actions+=`<small>当前身份 · ${rolesForReview[role][0]}，无权限的操作已禁用</small>`
  const held=blocker(t)
  const tip=s===3?t.error:s===5?(held?'工作空间正由 '+pid(held)+' 占用，释放后自动继续':'等待执行端空闲'):s===2?'全部节点已完成，发布结果已验证':s===4?'需求尚未发布，编辑后可提交审查':s===1?(!n?'请调整需求后重新发布':'等待'+nameOf(t,n,t.k)+'，通过后自动继续'):'正在执行 · '+nameOf(t,n,t.k)
  return `<div class="split wrap mb">${B('back','返回'+menus[prev],'plain','ArrowLeft')}<div class="tools">${actions}</div></div>
@@ -378,7 +463,7 @@ function stepDetail(t,id,k){
  ${b?`<div class="note">${esc(b.model)} · ${esc(b.level)} · V${b.v} · ${esc(b.format)}<br>${last?.thread?'会话 '+last.thread+' · '+last.exec:cur?'等待回传会话信息':'尚未派发'}</div><details><summary>${last&&!cur?'已发送提示词':'提示词预览'}</summary><pre>${esc(last&&!cur?last.prompt:assemble(b,t,n,k))}</pre></details>`:''}
  ${hist.slice().reverse().map(e=>`<div class="event"><div class="text">${esc(e.output)}</div><small>${e.time}　${e.exec}　${e.thread}　${e.turn}</small></div>`).join('')||(!b?'<p class="mt plain">等待人工操作</p>':'')}</details>`
 }
-function historyList(t){return t.log.slice().reverse().map(e=>`<details class="event"><summary>${e.time} · V${e.v} · ${esc(e.name)}　${badge(e.result,e.result==='通过'?2:3)}</summary><div class="text">${esc(e.output)}</div><small>${esc(e.model)} · ${e.exec} ${e.thread} ${e.turn} · ${e.duration}</small>${e.prompt?`<pre>${esc(e.prompt)}</pre>`:''}</details>`).join('')||empty()}
+function historyList(t){return t.log.slice().reverse().map(e=>`<details class="event"><summary>${e.time} · V${e.v} · ${esc(e.name)}　${badge(e.result,e.result==='通过'?2:3)}</summary><div class="text">${esc([e.output,...(e.notes||[])].join('\n'))}</div><small>${esc(e.model)} · ${e.exec} ${e.thread} ${e.turn} · ${e.duration}</small>${e.prompt?`<pre>${esc(e.prompt)}</pre>`:''}</details>`).join('')||empty()}
 
 
 function projectPage(){
@@ -391,8 +476,8 @@ function projectPage(){
 function editProject(i){
  const p=db.projects[i]||{name:'',path:'',agent:0,flow:cl(flow),limit:3,policy:'复用原会话'}
  modal(db.projects[i]?'项目设置':'新建项目',field('项目名称 *',input('name',p.name,'项目名称','required maxlength="36"'))+field('执行端',select('agent',db.agents.map((a,j)=>[j,a.name+(a.online?'':' · 离线')]),p.agent))+field('工作空间 *',input('path',p.path,'项目绝对路径','required'))+field('项目特殊要求',area('rules',p.rules))+'<div class="note">同一工作空间的开发任务串行执行。新项目继承默认流程，设置仅影响后续发布的需求</div>',saveBtn(),f=>{
- if(!f.name.trim()||!f.path.trim().startsWith('/'))return error('请填写名称和绝对路径')
- if(db.projects.some(x=>x!==p&&x.name===f.name.trim()))return error('项目名称已存在')
+ if(!f.path.trim().startsWith('/')||f.path.split('/').includes('..'))return error('path','请输入绝对路径，不能包含上级目录 ..')
+ if(db.projects.some(x=>x!==p&&x.name===f.name.trim()))return error('name','项目名称已存在')
  Object.assign(p,{...f,name:f.name.trim(),path:f.path.trim(),agent:+f.agent})
  if(!db.projects[i])db.projects.push(p)
  changed('项目已保存')
@@ -401,14 +486,18 @@ function editProject(i){
 function flowEdit(i){
  const p=db.projects[i],list=cl(p.flow)
  let chosen=2
- modal('流程配置 · '+esc(p.name),`<div class="note info">步骤按顺序执行，全部通过后进入下一节点。已发布任务保留原流程</div><div id="nodeTabs" style="min-width:0"></div><div id="bindings"></div><div class="cols">${field('整改会话策略',select('policy',['复用原会话','新建会话'],p.policy))}${field('最大整改次数',input('limit',p.limit,'','type="number" min="0" max="10" required'))}</div>`,B('defaults','恢复默认步骤','btn')+saveBtn('保存流程'),f=>{
- if(list.some(r=>!r.length))return error('每个节点至少保留一个步骤')
- if(list[5].indexOf(12)>=0&&(list[5].indexOf(-1)<0||list[5].indexOf(-1)>list[5].indexOf(12)))return error('请在发布执行前安排人工审批')
+ modal('流程配置 · '+esc(p.name),`<div class="note info">步骤按顺序执行，全部通过后进入下一节点。已发布任务保留原流程</div><div id="nodeTabs" style="min-width:0"></div><div id="bindings" tabindex="-1"></div><div class="cols">${field('整改会话策略',select('policy',['复用原会话','新建会话'],p.policy))}${field('最大整改次数',input('limit',p.limit,'','type="number" min="0" max="10" required'))}</div>`,B('defaults','恢复默认步骤','btn')+saveBtn('保存流程'),f=>{
+ if(list.some(r=>!r.length))return error('bindings','每个节点至少保留一个步骤')
+ if(list.some((row,n)=>row.includes(12)&&(n!==5||row.filter(b=>b===12).length!==1||!row.slice(0,row.indexOf(12)).includes(-1)))){
+ chosen=list.findIndex(row=>row.includes(12));draw()
+ return error('bindings','发布执行只能在发布节点安排一次，且必须先进行人工审批')
+ }
  p.flow=list;p.policy=f.policy;p.limit=+f.limit;changed('流程已保存')
  },true)
  function draw(){
  by('nodeTabs').innerHTML=tabs(nodes.map((n,j)=>[j,n]),chosen,'flowNode')
  const row=list[chosen]
+ clearError(by('bindings'))
  by('bindings').innerHTML=row.map((b,k)=>`<div class="event split"><div class="group">${k+1}.　${esc(b===-1?(chosen===0?'人工登记':'人工审查'):db.bots[b].name)} ${badge(b===-1?'人工':'自动',b===-1?1:0,false)}</div>${chosen?`<div class="group">${k?IB('up:'+k,'ArrowUp','上移'):''}${k+1<row.length?IB('down:'+k,'ArrowDown','下移'):''}${row.length>1?IB('remove:'+k,'Trash2','移除'):''}</div>`:''}</div>`).join('')+(chosen?`<div class="row mt">${select('add',[[-1,'人工审查'],...db.bots.flatMap((b,j)=>b.enabled&&(b.scope==='all'||b.scope==i)?[[j,b.name]]:[])],-1)}${B('bind','添加步骤','btn','Plus')}</div>`:'')
  }
  dlg.querySelector('form').onclick=e=>{
@@ -423,6 +512,7 @@ function flowEdit(i){
  draw()
  }
  draw()
+ trackForm(()=>list)
 }
 let botType='全部'
 function botPage(){
@@ -438,9 +528,9 @@ function botEdit(i){
  ${field('提示词 *',area('prompt',b.prompt,'输入工作要求并插入变量','required rows="6"'),'wide')}</div>
  <div><div class="split mb"><small>点击变量插入提示词</small>${B('sample','预览组装结果','link','Eye')}</div><div class="row wrap gap">${vars.map((v,j)=>B('variable:'+j,esc('\${'+v+'}'),'chip')).join('')}</div><pre id="sampleOut" hidden></pre></div>
  ${b.history.length?'<div><h3>历史版本</h3>'+b.history.map(h=>`<details class="event"><summary>V${h.v} · ${esc(h.model)} · ${esc(h.level)}</summary><pre>${esc(h.prompt)}</pre></details>`).join('')+'</div>':''}`,saveBtn('发布 V'+(b.v+1)),f=>{
- if(!f.name.trim()||!f.prompt.trim()||!f.model.trim())return error('请完善名称、模型和提示词')
- if(db.bots.some(x=>x!==b&&x.code===f.code))return error('编码已存在')
- if(f.scope!=='all'&&db.projects.some((p,j)=>j!=f.scope&&p.flow.flat().includes(i)))return error('请先解除其他项目的绑定')
+
+ if(db.bots.some(x=>x!==b&&x.code===f.code))return error('code','编码已存在')
+ if(f.scope!=='all'&&db.projects.some((p,j)=>j!=f.scope&&p.flow.flat().includes(i)))return error('scope','请先解除其他项目的绑定')
  if(b.v){const {history,...old}=b;b.history.unshift(old)}else db.bots.push(b)
  Object.assign(b,f,{enabled:f.enabled==='启用',v:b.v+1})
  botType='全部';changed('已发布 V'+b.v+'，仅影响之后发布的需求')
@@ -457,19 +547,84 @@ function agentPage(){
 function agentEdit(i){
  const a=db.agents[i]||{name:'',version:'1.4.0',online:false,max:3,model:'GPT-5.4',key:'未生成'}
  const bound=db.projects.filter(p=>p.agent===i).map(p=>esc(p.name)).join('、')
- modal(db.agents[i]?'执行端配置 · AG-'+(101+i):'添加执行端',`<div class="cols">${field('名称 *',input('name',a.name,'','required maxlength="36"'))}${field('类型',select('type',['CODEX','CLAUDE','CUSTOM'],a.type))}${field('最大并发数',input('max',a.max,'','required type="number" min="1" max="20"'))}${field('支持模型',input('model',a.model,'','required'))}</div><div class="note">授权项目　${bound||'暂无，请在项目设置中绑定'}<br>密钥状态　${a.key}</div>${db.agents[i]?field('模拟连接状态',select('online',['在线','离线'],a.online?'在线':'离线'),'review'):''}`,saveBtn(),f=>{
- if(!f.name.trim()||db.agents.some(x=>x!==a&&x.name===f.name.trim()))return error('请使用唯一名称')
- if(f.online==='在线'&&a.key!=='已启用')return error('请先启用通信密钥')
- if(+f.max<running(i))return error('并发上限不能小于当前执行数')
- Object.assign(a,f,{name:f.name.trim(),max:+f.max,online:f.online==='在线'})
+ modal(db.agents[i]?'执行端配置 · AG-'+(101+i):'添加执行端',`<div class="cols">${field('名称 *',input('name',a.name,'','required maxlength="36"'))}${field('类型',select('type',['CODEX','CLAUDE','CUSTOM'],a.type))}${field('最大并发数',input('max',a.max,'','required type="number" min="1" max="20"'))}${field('支持模型',input('model',a.model,'','required'))}</div><div class="note">授权项目　${bound||'暂无，请在项目设置中绑定'}<br>密钥状态　${a.key}</div>
+`,saveBtn(),f=>{
+ if(db.agents.some(x=>x!==a&&x.name===f.name.trim()))return error('name','请使用唯一名称')
+
+ if(+f.max<running(i))return error('max','并发上限不能小于当前执行数')
+ Object.assign(a,f,{name:f.name.trim(),max:+f.max})
  if(!db.agents[i])db.agents.push(a)
- if(!a.online)disconnect(i)
  changed('执行端已保存')
  })
 }
-function disconnect(i){
- db.tasks.filter(t=>t.s===0&&assignee(t)===i).forEach(t=>{t.s=3;t.auto=false;t.error='执行端已断开，恢复后请核对原任务状态。'})
+// A transport failure keeps its original execution. A business rejection creates a new one.
+const faults={
+ model:{name:'模型调用失败',detail:'模型未返回结果。核实原调用已终止后，在原会话重试',act:'核实并恢复'},
+ accepted:{name:'未收到 accepted',detail:'接收状态不明。使用相同执行 ID 向原执行端重发，避免重复创建任务',act:'原 ID 重发'},
+ offline:{name:'Agent 离线',detail:'保留工作空间与原任务。等待原执行端上线，核实进度后继续，不能直接迁移',act:'查询原任务'},
+ network:{name:'执行中断线',detail:'原执行端继续工作。恢复连接后只同步状态和结果，不重新派发',act:'同步原任务'},
+ stuck:{name:'MCP 无响应',detail:'检查心跳与监听锁，接管后按原执行 ID 找回会话和进度',act:'核实并接管'},
+ format:{name:'返回格式错误',detail:'结果不符合协议。请求原会话重新输出有效 JSON，保留上下文',act:'原会话重答'},
+ missing:{name:'原会话丢失',detail:'严格续聊禁止自动新建。找回原会话后才能继续',act:'确认找回会话'},
+ result:{name:'结果回传失败',detail:'执行端已保存结果。仅重传结果并确认，不再次执行该步骤',act:'补传结果'},
+ ack:{name:'ACK 丢失',detail:'结果已保存。按执行 ID 去重并补发 ACK，不重复执行业务',act:'补发 ACK'},
+ restart:{name:'服务端重启',detail:'读取持久化记录，按原执行 ID 查询未完成步骤，不创建重复任务',act:'恢复记录'},
+ approval:{name:'等待用户审批',detail:'执行暂停，请审核本次操作范围。确认授权后原会话才会继续',act:'审批并继续'},
+ release:{name:'发布结果不明',detail:'禁止直接重发发布命令。请先核对目标环境、部署记录和实际版本',act:'核实发布结果'}
 }
+function isDeploy(t){return t&&steps(t)[t.n][t.k]===12}
+function fail(t,kind){
+ if(isDeploy(t)&&!['result','ack','approval','accepted'].includes(kind))kind='release'
+ t.s=3;t.auto=false;t.fault=kind;t.error=faults[kind].name+' · '+faults[kind].detail
+ record(t,'执行异常',t.error)
+ const e=t.log.at(-1)
+ e.fault=kind
+ t.pending={exec:e.exec,thread:e.thread,turn:e.turn}
+ if(kind==='ack'||kind==='result')e.cached=outputs[steps(t)[t.n][t.k]]||'已完成'
+}
+function disconnect(i){
+ db.agents[i].online=false
+ db.tasks.filter(t=>t.s===0&&assignee(t)===i).forEach(t=>fail(t,'offline'))
+}
+function recover(t){
+ if(t.s!==3||!allowed('retry',t))return
+ const a=db.agents[assignee(t)],kind=t.fault||'model',f=faults[kind]
+ const prev=t.log.findLast(e=>e.v===t.v&&e.k===t.k&&e.n===t.n&&e.result==='执行异常')
+ const offline=!a.online||a.key!=='已启用'
+ const release=kind==='release',missing=kind==='missing',query=['offline','network','restart','stuck'].includes(kind)
+ const state=release?[['','请选择核实结果'],['unknown','仍不确定，保持阻塞'],['done','确认已发布，进入下一步'],['notDone','确认未发布，退回发布审批']]:
+ [['','请选择原任务状态'],['unknown','状态未知，继续等待'],['running','仍在执行，恢复监听'],['done','已有结果，取回并确认']]
+ const disabled=offline&&!release
+ const options=release||query?field('核实结果 *',select('outcome',state,'','required'))+field('核实依据 *',input('evidence','','填写版本、部署记录或状态查询结果','required')):missing?field('找回的原会话 ID *',input('thread','','与记录中的原会话 ID 一致','required')):''
+ modal(f.act,`<h3>${pid(t)} · ${esc(t.title)}</h3><div class="note warn">${esc(f.detail)}</div>
+ <div class="plain text">${esc(a.name)} · ${a.online?'在线':'离线'} · ${esc(nameOf(t,t.n,t.k))}<br>${prev?prev.exec+'　'+prev.thread:''}</div>
+ ${disabled?'<div class="note">原执行端尚未连接。请先恢复连接及密钥，再查询执行状态</div>':options}`,
+ disabled?B('close','知道了'):saveBtn(f.act),disabled?null:form=>{
+  if(!allowed('retry',t)||t.s!==3||kind!==(t.fault||'model'))return changed('状态已更新，请重新核实')
+  if(!release&&(!a.online||a.key!=='已启用'))return changed('执行端尚未恢复')
+  if(missing&&form.thread.trim()!==prev?.thread)return error('thread','会话 ID 不匹配，不能新建或切换会话')
+  const outcome=form.outcome
+  if(prev){
+   prev.notes??=[]
+   prev.notes.push([now(),f.act,state.find(s=>s[0]===outcome)?.[1],form.evidence].filter(Boolean).join(' · '))
+  }
+  if(outcome==='unknown')return sync(t,'已记录核实结果，任务保持阻塞')
+  if(!t.pending&&prev)t.pending={exec:prev.exec,thread:prev.thread,turn:prev.turn}
+  if(outcome==='notDone'){
+   const approval=steps(t)[t.n].lastIndexOf(-1,t.k-1)
+   if(approval<0)return error('outcome','缺少发布审批节点，保持阻塞')
+   t.k=approval;t.pending=null;t.s=1;t.auto=false;t.fault=null;t.error=''
+   return sync(t,'已退回发布审批，尚未重新发布')
+  }
+  t.fault=null;t.error=''
+  if(['ack','result'].includes(kind)||outcome==='done'){
+   advance(t,prev?.cached||'已核实原执行结果 · '+form.evidence)
+  }else start(t)
+  sync(t,kind==='ack'?'ACK 已补发，结果仅处理一次':'已恢复原任务')
+ })
+}
+
+
 function keys(i){
  const a=db.agents[i],ok=a.key==='已启用',disabled=a.key==='已禁用'
  modal('通信密钥 · '+esc(a.name),`<div class="split"><code>${a.suffix?'•••• •••• '+a.suffix:'无有效密钥'}</code>${badge(a.key,ok?2:6)}</div><p class="note">完整密钥仅生成时显示一次。轮换、撤销或禁用将断开当前执行端</p>`,B('close','返回')+((ok||disabled)?B('keyop:'+i+':revoke','撤销','danger')+B('keyop:'+i+':switch',ok?'禁用':'启用'):'')+B('keyop:'+i+':rotate',ok||disabled?'轮换密钥':'生成密钥','primary'))
@@ -489,7 +644,8 @@ function keyOp(i,op){
 let logTab='消息记录'
 function logPage(){
  const rows=db.tasks.flatMap(t=>t.log.map((e,i)=>({t,e,i}))).sort((a,b)=>b.e.exec.localeCompare(a.e.exec))
- const events=rows.filter(o=>o.e.prompt)
+ const seen=new Set()
+ const events=rows.filter(({e})=>e.prompt&&!seen.has(e.exec)&&seen.add(e.exec))
  let body
  if(logTab==='异常恢复')body=taskTable(db.tasks.filter(t=>t.s===3))
  else if(logTab==='统计分析')body=table(['智能体','模型与版本','执行次数','通过率','退回次数','平均耗时'],Array.from(new Set(events.map(o=>o.e.name+'|'+o.e.model))).map(key=>{
@@ -501,32 +657,129 @@ function logPage(){
 }
 function showEvent(t,i){
  const e=t.log[i]
+ const incidents=t.log.filter(x=>x.exec===e.exec&&x.result==='执行异常')
  modal('消息详情 · '+e.exec,`<h3>${esc(t.title)}</h3><div class="note info">task → accepted → started → ${e.result==='执行异常'?'error':'result → ack'}</div><div class="mono text">taskId　${pid(t)}
 nodeInstanceId　${t.id}-V${e.v}-N${e.n}
 executionId　${e.exec}
 threadId　${e.thread}
-turnId　${e.turn}</div><div>发送内容<pre>${esc(e.prompt)}</pre></div><div>返回结果<pre>${esc(e.output)}</pre></div>`,B('close','关闭')+B('task:'+t.id,'查看任务','primary'))
+turnId　${e.turn}</div>${incidents.length?`<div class="note text">${incidents.map(x=>esc([x.output,...(x.notes||[])].join('\n'))).join('\n')}</div>`:''}<div>发送内容<pre>${esc(e.prompt)}</pre></div><div>返回结果<pre>${esc(e.output)}</pre></div>`,B('close','关闭')+B('task:'+t.id,'查看任务','primary'))
 }
+const rolesForReview=[
+ ['管理员','全部业务操作，包含项目配置、执行端管理和异常恢复'],
+ ['需求登记人','登记、调整、保存草稿与发布需求'],
+ ['开发审查人','审查开发等非发布节点，允许通过和退回'],
+ ['发布审批人','审批发布、退回发布和核实发布结果'],
+ ['只读访客','只查看任务、项目概览、执行端状态及运行记录']
+]
+let role=0
+function allowed(action,t=getTask(current)){
+ if(role===0)return true
+ if(action==='edit')return role===1
+ if(['pass','reject'].includes(action))return role===(t?.n===5?3:2)
+ if(action==='retry')return role===3&&t?.fault==='release'
+ return !['project','flow','bot','agent','key','keyop','retry','play','simulateReject','inject','connection'].includes(action)
+}
+function applyRole(){
+ for(const el of document.querySelectorAll('main button[data-a]')){
+  const action=el.dataset.a.split(':')[0]
+  if(!allowed(action)){
+   el.disabled=true
+   const why='当前身份为'+rolesForReview[role][0]+'，没有此操作权限'
+   el.title=why;el.setAttribute('aria-description',why)
+  }
+ }
+}
+const demoActions=['guide','preview','reset','role','play','simulateReject','inject','connection']
 function guide(){
- modal('原型说明 · 非产品内容',`<div class="note info">根据《任务登记与智能体调度系统设计文档》制作。所有页面使用浏览器本地数据，不连接真实服务、模型或执行端，附件只保留文件名</div><div class="stack gap"><h3>建议体验路径</h3><p>① 登记需求并发布，默认选择数据中心，可直接体验。自动步骤约 1.5 秒一次，人工开发审查和发布审批需要你确认</p><p>② 打开待审查任务，退回到开发步骤。展开流程记录，对比整改前后的会话和执行编号</p><p>③ 查看运行中心的异常任务，或到项目管理调整智能体顺序。修改智能体后再发布任务，验证版本快照</p></div><small>初始任务停在示例状态，可点「运行演示」继续。趋势线、心跳、耗时和执行结果均为示意。这里只模拟单执行端绑定及主要审批路径，未实现真实鉴权、持久队列或故障接管</small><div class="note">进入产品预览后，演示控制和说明入口会隐藏。按 Shift + P 切换回来，也可刷新页面返回。模式切换保留当前表单</div>`,B('reset','重置样例','danger')+B('close','关闭')+B('preview','产品预览','primary','Monitor'))
+ const t=page===6?getTask(current):null
+ const active=t?.s===0
+ const scenarios=isDeploy(t)?['release','ack','result','accepted','approval','offline']:Object.keys(faults).filter(k=>k!=='release')
+ const adminTools=role===0?`
+ <section class="toolbox stack gap"><h3>任务演示</h3>
+ ${active?`<div class="split wrap"><span class="cut">${pid(t)} · ${esc(nameOf(t,t.n,t.k))}</span><div class="group">${B('play',t.auto?'暂停演示':'运行演示','btn',t.auto?'Pause':'Play')}${isDeploy(t)?'':B('simulateReject','模拟退回','btn')}</div></div>
+ <div class="row">${select('scenario',scenarios.map(k=>[k,faults[k].name]),isDeploy(t)?'release':'model','aria-label="异常场景"')}${B('inject','触发场景')}</div>`:
+ '<small>打开执行中任务，再到此处运行、暂停或模拟异常。发布结果不明仅在发布执行步骤可选</small>'}
+ </section>
+ <section class="toolbox stack gap"><h3>模拟执行端连接</h3><div class="row">${select('device',db.agents.map((a,i)=>[i,a.name+' · '+(a.online?'在线':'离线')]),t?assignee(t):0,'aria-label="选择执行端"')}${B('connection','切换连接')}</div><small id="deviceHint"></small></section>`:''
+ modal('原型评审 · 非产品内容',`<section class="stack gap"><div class="row">${select('role',rolesForReview.map(([s],i)=>[i,s]),role,'aria-label="评审身份"')}${B('role','切换身份','btn')}</div><div class="note info" id="rights"></div></section>${adminTools}
+ <details><summary>原型说明与体验路径</summary><div class="stack gap mt plain">
+ <p>依据《任务登记与智能体调度系统设计文档》。从工作台登记需求，使用默认项目发布，约 1.5 秒推进一步，人工开发审查和发布审批需确认。初始执行中任务停在示例状态</p>
+ <p>在任务详情打开本面板模拟退回或故障。通过流程记录检查会话复用，通过运行中心检查消息和恢复记录。项目配置和智能体版本仅影响后续发布</p>
+ <p>角色划分为评审假设。所有数据保留在本机浏览器，附件仅保存文件名。趋势、心跳、连接与恢复均为模拟，未接入真实鉴权、队列、AI 或发布系统。每个项目绑定一个执行端</p></div></details>
+ <small>产品预览会隐藏评审工具。按 Shift + P 返回，输入时可用 Alt + Shift + P。切换模式保留当前表单和筛选条件</small>`,B('reset','重置样例','danger')+B('close','关闭')+B('preview','产品预览','primary','Monitor'))
+ dlg.dataset.demo='guide'
+ const r=$('[name=role]')
+ r.onchange=()=>{by('rights').textContent=rolesForReview[+r.value][1];dlg.querySelector('[data-a=role]').disabled=role===+r.value}
+ r.onchange()
+ const device=$('[name=device]')
+ if(device){
+  device.onchange=()=>{
+   const a=db.agents[+device.value],btn=dlg.querySelector('[data-a=connection]')
+   btn.textContent=a.online?'模拟离线':'模拟上线'
+   btn.disabled=!a.online&&a.key!=='已启用'
+   by('deviceHint').textContent=btn.disabled?'请先在 Agent 管理中启用密钥':a.online?'离线会暂停该执行端的所有执行中任务':'上线后可在异常恢复中查询原任务状态'
+  }
+  device.onchange()
+ }
 }
-function switchMode(){preview=!preview;document.body.classList.toggle('preview',preview);if(!preview)toast('已返回原型评审模式')}
+function switchMode(){
+ if(discard.open)return
+ if(dlg.open&&dlg.dataset.demo){
+  if(dirty()){leave();return}
+  dlg.close()
+ }
+ preview=!preview
+ document.body.classList.toggle('preview',preview)
+ if(!preview)toast('已返回原型评审模式')
+}
+function runDemo(action,t){
+ if(preview||!allowed(action))return
+ if(action==='role'){
+  role=+dlg.querySelector('[name=role]').value
+  dlg.close();render();toast('当前身份 · '+rolesForReview[role][0]);return
+ }
+ if(action==='connection'){
+  const i=+dlg.querySelector('[name=device]').value,a=db.agents[i]
+  if(!a.online&&a.key!=='已启用')return
+  a.online=!a.online
+  if(!a.online)disconnect(i)
+  changed(a.name+(a.online?' 已上线':' 已离线'));return
+ }
+ if(!t||page!==6||t.s!==0)return
+ if(action==='simulateReject'){
+  if(isDeploy(t))return
+  review(t,true,true);dlg.dataset.demo='reject';return
+ }
+ if(action==='play'){
+  if(t.auto)t.auto=false;else start(t)
+  sync(t,t.auto?'演示已开始':'演示已暂停');return
+ }
+ const kind=dlg.querySelector('[name=scenario]').value
+ if(kind==='offline'){disconnect(assignee(t))}
+ else fail(t,kind)
+ sync(t,'已触发 · '+faults[kind].name)
+}
 
 
 function clearFilters(){q='';sort='recent';filter='all';project='all'}
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-a]');if(!el)return
  const [a,v,z]=el.dataset.a.split(':'),i=Number(v),t=getTask(current)
+ if(discard.open||el.disabled||preview&&demoActions.includes(a))return
+ if(!allowed(a,t)){toast('当前身份没有此操作权限');return}
  switch(a){
  case 'nav':if(i===1||i===0)clearFilters();tab='all';nav(i);break
  case 'menu':document.body.classList.toggle('compact');break
  case 'back':nav(prev);window.scrollTo(0,scrollY0);break
- case 'guide':guide();break
+ case 'guide':if(matchMedia('(max-width:940px)').matches)document.body.classList.remove('compact');guide();break
  case 'preview':dlg.close();switchMode();if(matchMedia('(max-width:940px)').matches)document.body.classList.remove('compact');break
- case 'reset':confirmBox('重置样例','清除本原型中新增的任务与设置，恢复初始数据。','确认重置',()=>{seed();save();dlg.close();clearFilters();tab='all';nav(0)});break
+ case 'reset':
+  confirmBox('重置样例 · 非产品内容','清除本原型中新增的任务与设置，恢复初始数据。','确认重置',()=>{role=0;current=null;botType='全部';logTab='消息记录';seed();save();dlg.close();clearFilters();tab='all';nav(0)})
+  dlg.dataset.demo='reset'
+  break
  case 'alerts':search(true);break
  case 'search':search();break
- case 'close':dlg.close();break
+ case 'close':leave();break
  case 'filter':filter=v;q='';sort='recent';nav(1);break
  case 'tab':tab=v;render();break
  case 'clear':clearFilters();render();break
@@ -534,16 +787,16 @@ document.addEventListener('click',e=>{
  case 'edit':edit(i);break
  case 'stage':stage=i;info='执行步骤';render();break
  case 'info':info=v;render();break
- case 'pass':review(t);break
- case 'reject':review(t,true);break
- case 'play':if(t.auto)t.auto=false;else start(t);sync(t);break
- case 'retry':confirmBox('恢复执行','查询原执行端状态，核实未完成后从当前步骤恢复。','核实并恢复',()=>{start(t);sync(t,t.s===3?'执行端仍不可用，请检查连接':'核实完成，已重新调度')});break
+ case 'pass':if(t.s===1&&t.n)review(t);break
+ case 'reject':if(t.s===1&&t.n)review(t,true);break
+ case 'role':case 'connection':case 'play':case 'simulateReject':case 'inject':runDemo(a,t);break
+ case 'retry':recover(t);break
  case 'projectTasks':clearFilters();project=v;nav(1);break
  case 'project':editProject(i);break
  case 'flow':flowEdit(i);break
  case 'bot':botEdit(i);break
  case 'botType':botType=v;render();break
- case 'variable':{let txt=$('[name=prompt]');txt.setRangeText('\${'+vars[i]+'}',txt.selectionStart,txt.selectionEnd,'end');txt.focus();by('sampleOut').hidden=true;break}
+ case 'variable':{let txt=$('[name=prompt]');txt.setRangeText('\${'+vars[i]+'}',txt.selectionStart,txt.selectionEnd,'end');clearError(txt);txt.focus();by('sampleOut').hidden=true;break}
  case 'sample':{const example=db.tasks.find(x=>x.n>=2)||db.tasks[0];by('sampleOut').hidden=false;by('sampleOut').textContent=assemble({prompt:$('[name=prompt]').value},example,2,1);break}
  case 'agent':agentEdit(i);break
  case 'key':keys(i);break
@@ -569,6 +822,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Enter'&&e.target.matches('tr[data-a]'))e.target.click()
  if(e.key==='Escape'&&matchMedia('(max-width:940px)').matches)document.body.classList.remove('compact')
 })
+if(!db)seed()
 render()
 })();
 </script>
